@@ -16,7 +16,8 @@ import {
   text_style,
   show_level,
   edit_type,
-  anim_status
+  anim_status,
+  event
 } from '@zos/ui'
 
 import {
@@ -528,24 +529,42 @@ WatchFace({
       show_level: LVL_NORMAL
     })
 
-    // 2. Dynamic Animated Fire Rescue Phoenix Centerpiece (12-frame seamless loop)
+    // 2. Enlarged Dynamic Fire Rescue Phoenix (356x256, 8 FPS x 3 loops = ~4.5s wake-burn, tap to replay)
     this.phoenixAnim = createWidget(widget.IMG_ANIM, {
-      x: 90,
-      y: 178,
-      w: 300,
-      h: 216,
+      x: 62,
+      y: 156,
+      w: 356,
+      h: 244,
       anim_path: 'anim',
       anim_prefix: 'phoenix',
       anim_ext: 'png',
-      anim_fps: 10,
+      anim_fps: 8,
       anim_size: 12,
-      repeat_count: 0,
-      anim_repeat: true,
+      repeat_count: 3,
+      anim_repeat: false,
       anim_status: ANIM_START,
       display_on_restart: true,
       default_frame_index: 0,
       show_level: LVL_NORMAL
     })
+
+    // Tap Phoenix center to replay the 4.5s flame burst anytime
+    try {
+      if (this.phoenixAnim && typeof this.phoenixAnim.addEventListener === 'function' && event && event.CLICK_DOWN !== undefined) {
+        this.phoenixAnim.addEventListener(event.CLICK_DOWN, () => {
+          try {
+            const isRunning = this.phoenixAnim.getProperty(prop.ANIM_IS_RUNINNG)
+            if (!isRunning) {
+              this.phoenixAnim.setProperty(prop.ANIM_STATUS, ANIM_START)
+            }
+          } catch (e) {
+            try {
+              this.phoenixAnim.setProperty(prop.ANIM_STATUS, ANIM_START)
+            } catch (e2) {}
+          }
+        })
+      }
+    } catch (e) {}
 
     // Top-center subtle battery badge
     createWidget(widget.IMG, {
@@ -639,14 +658,14 @@ WatchFace({
       show_level: LVL_AOD
     })
 
-    // 5. Outer-Ring Sweep Seconds Comet (15 Hz smooth sweep, NORMAL only)
+    // 5. Outer-Ring Sweep Seconds Comet (10 Hz power-balanced smooth sweep, NORMAL only)
     createWidget(widget.TIME_POINTER, {
       second_path: 'hands/sweep_sec.png',
       second_centerX: 240,
       second_centerY: 240,
       second_posX: 110,
       second_posY: 240,
-      fresh_frequency: 15,
+      fresh_frequency: 10,
       show_level: LVL_NORMAL
     })
 

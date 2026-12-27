@@ -140,14 +140,12 @@ def generate_background():
 
 
 def generate_phoenix_animation():
-    """Create 12 seamless looping 300x216 RGBA/RGB frames of the animated fiery Phoenix."""
+    """Create 12 seamless looping 356x256 frames of the enlarged fiery Phoenix (frame 0 = peak bright pose)."""
     src = Image.open(PHOENIX_SRC).convert("RGBA")
-    # Crop tightly around the phoenix + Maltese cross (from the 1024x1024 square image)
-    # In the generated image, the phoenix occupies roughly x: 70..954, y: 180..845
     crop_box = (55, 175, 969, 835)
     cropped = src.crop(crop_box)
 
-    fw, fh = 300, 216
+    fw, fh = 356, 244
     base = cropped.resize((fw, fh), Image.LANCZOS)
 
     # Clean near-black background pixels so edges blend seamlessly into #000000
@@ -159,17 +157,17 @@ def generate_phoenix_animation():
             if lum < 14:
                 px[x, y] = (0, 0, 0, 255)
 
-    # Pre-seed 22 deterministic embers for a seamless 12-frame loop
+    # Pre-seed 24 deterministic embers for a seamless 12-frame loop
     rng = random.Random(20261227)
     embers = []
-    for _ in range(22):
+    for _ in range(24):
         embers.append({
-            "x0": rng.uniform(35, fw - 35),
-            "y0": rng.uniform(55, fh - 15),
+            "x0": rng.uniform(42, fw - 42),
+            "y0": rng.uniform(62, fh - 18),
             "phase": rng.uniform(0.0, 1.0),
-            "rise": rng.uniform(28, 58),
-            "drift": rng.uniform(-12, 12),
-            "size": rng.uniform(1.4, 3.2),
+            "rise": rng.uniform(32, 66),
+            "drift": rng.uniform(-14, 14),
+            "size": rng.uniform(1.6, 3.5),
             "color": rng.choice([
                 (255, 225, 120),
                 (255, 160, 45),
@@ -182,8 +180,9 @@ def generate_phoenix_animation():
     frames = []
     for f in range(num_frames):
         t = f / float(num_frames)  # 0..1 seamless
-        wave = math.sin(2.0 * math.pi * t)
-        wave2 = math.sin(4.0 * math.pi * t + 0.7)
+        # Cosine wave so frame 0 is at peak brightness & widest heroic wing lift
+        wave = math.cos(2.0 * math.pi * t)
+        wave2 = math.cos(4.0 * math.pi * t)
 
         # 1) Subtle breathing wing scale & vertical float
         scale_x = 1.0 + 0.016 * wave
@@ -197,30 +196,29 @@ def generate_phoenix_animation():
         oy = (fh - nh) // 2 - int(round(2.5 * wave))
         frame.paste(scaled, (ox, oy))
 
-        # 2) Subtle fire brightness & color shimmer
-        bright_factor = 1.0 + 0.11 * wave + 0.04 * wave2
+        # 2) Subtle fire brightness & color shimmer (brightest at frame 0)
+        bright_factor = 1.02 + 0.11 * wave + 0.03 * wave2
         frame_rgb = ImageEnhance.Brightness(frame.convert("RGB")).enhance(bright_factor)
-        frame_rgb = ImageEnhance.Color(frame_rgb).enhance(1.0 + 0.08 * wave)
+        frame_rgb = ImageEnhance.Color(frame_rgb).enhance(1.02 + 0.08 * wave)
         frame = frame_rgb.convert("RGBA")
 
         # 3) Radial fiery aura flicker kept well inside frame bounds (no edge clipping)
         aura = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
         da = ImageDraw.Draw(aura)
         aura_alpha = int(18 + 14 * (0.5 + 0.5 * wave))
-        da.ellipse([80, 56, fw - 80, fh - 48], fill=(255, 90, 12, aura_alpha))
-        aura = aura.filter(ImageFilter.GaussianBlur(18))
-        # Fade aura smoothly near frame boundaries to guarantee pure #000000 border
+        da.ellipse([90, 62, fw - 90, fh - 56], fill=(255, 90, 12, aura_alpha))
+        aura = aura.filter(ImageFilter.GaussianBlur(20))
         frame = ImageChops.screen(frame.convert("RGB"), aura.convert("RGB")).convert("RGBA")
 
         # 4) Seamless rising fire embers
         ember_layer = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
         de = ImageDraw.Draw(ember_layer)
         for e in embers:
-            u = (t + e["phase"]) % 1.0  # 0 -> 1 lifecycle
-            alpha_env = math.sin(math.pi * u)  # 0 at start, 1 at mid, 0 at end
+            u = (t + e["phase"]) % 1.0
+            alpha_env = math.sin(math.pi * u)
             ex = e["x0"] + e["drift"] * math.sin(2.0 * math.pi * u)
             ey = e["y0"] - e["rise"] * u
-            if ex < 12 or ex > fw - 12 or ey < 12 or ey > fh - 12:
+            if ex < 14 or ex > fw - 14 or ey < 14 or ey > fh - 14:
                 continue
             sz = e["size"] * (0.6 + 0.5 * alpha_env)
             a_glow = int(160 * alpha_env)
@@ -235,12 +233,11 @@ def generate_phoenix_animation():
         frame.alpha_composite(ember_blur)
         frame.alpha_composite(ember_layer)
 
-        # Save clean RGB frame
         out_path = os.path.join(ASSETS_DIR, "anim", f"phoenix_{f}.png")
         frame.convert("RGB").save(out_path, optimize=True)
         frames.append(frame.convert("RGB"))
 
-    print(f"Generated {num_frames} animated Phoenix frames (300x216)")
+    print(f"Generated {num_frames} enlarged Phoenix frames ({fw}x{fh})")
     return frames
 
 
@@ -547,8 +544,8 @@ def generate_editor_assets():
 def generate_composite_preview(bg_img, phoenix_frame0):
     """Compose a realistic 480x480 watchface preview & save as icon.png (324x324) + preview_full.png."""
     comp = bg_img.convert("RGBA")
-    # Paste Phoenix frame 0
-    comp.paste(phoenix_frame0, (90, 178))
+    # Paste enlarged Phoenix frame 0 (356x244)
+    comp.paste(phoenix_frame0, (62, 156))
 
     # Top battery badge
     bat_top = Image.open(os.path.join(ASSETS_DIR, "icons", "bat_top.png")).convert("RGBA")
