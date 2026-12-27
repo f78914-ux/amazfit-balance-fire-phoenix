@@ -5,8 +5,8 @@
     "appName": "Fire Rescue Phoenix",
     "appType": "watchface",
     "version": {
-      "code": 1,
-      "name": "1.0.0"
+      "code": 2,
+      "name": "1.0.1"
     },
     "icon": "icon.png",
     "vender": "FireRescue",
@@ -17,7 +17,6 @@
     "data:user.hd.spo2",
     "data:user.hd.step",
     "data:user.hd.calorie",
-    "data:user.hd.distance",
     "data:user.hd.stress",
     "data:user.hd.pai",
     "data:user.hd.stand"

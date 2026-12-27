@@ -1,13 +1,42 @@
 /**
- * Fire Rescue • Phoenix — Amazfit Balance (480x480, Zepp OS 3.x)
+ * Fire Rescue • Phoenix — Amazfit Balance (480x480, Zepp OS 3.x Native @zos/* API)
  *
- * Features:
  * 1. Dynamic animated Phoenix centerpiece (12-frame seamless IMG_ANIM loop)
- * 2. Large high-contrast digital time (HH:MM + :SS) + outer-ring Sweep Seconds (15Hz TIME_POINTER)
- * 3. Traditional Chinese Date + Weekday (e.g. 12月27日 週日)
- * 4. 4 customizable data zones via WATCHFACE_EDIT_GROUP (defaults: Battery, Steps, Heart Rate, SpO2)
+ * 2. Large glowing digital time (HH:MM + :SS) + 15Hz outer-ring Sweep Seconds (TIME_POINTER)
+ * 3. Traditional Chinese Date & Weekday (e.g. 12月27日 週日)
+ * 4. 4 customizable data zones (WATCHFACE_EDIT_GROUP) — defaults: Battery, Steps, Heart Rate, SpO2
  * 5. Low-OPR Always-On Display (AOD) mode
  */
+
+import {
+  createWidget,
+  widget,
+  prop,
+  align,
+  text_style,
+  show_level,
+  edit_type,
+  anim_status
+} from '@zos/ui'
+
+import {
+  Time,
+  Battery,
+  Step,
+  HeartRate,
+  BloodOxygen,
+  Calorie,
+  Distance,
+  Stress,
+  Pai,
+  Stand
+} from '@zos/sensor'
+
+const LVL_NORMAL = show_level.ONLY_NORMAL
+const LVL_AOD = show_level.ONAL_AOD !== undefined ? show_level.ONAL_AOD : show_level.ONLY_AOD
+const LVL_EDIT = show_level.ONLY_EDIT
+const ANIM_START = anim_status && anim_status.START !== undefined ? anim_status.START : 3
+const ANIM_PAUSE = anim_status && anim_status.PAUSE !== undefined ? anim_status.PAUSE : 2
 
 const BIG_DIGITS = [
   'digits/big_0.png', 'digits/big_1.png', 'digits/big_2.png', 'digits/big_3.png', 'digits/big_4.png',
@@ -26,6 +55,18 @@ const AOD_DIGITS = [
 
 const WEEK_TC = ['一', '二', '三', '四', '五', '六', '日']
 
+function extractNumeric(val) {
+  if (val === null || val === undefined) return 0
+  if (typeof val === 'number') return isNaN(val) ? 0 : val
+  if (typeof val === 'object') {
+    if (typeof val.value === 'number') return val.value
+    if (typeof val.current === 'number') return val.current
+    if (typeof val.last === 'number') return val.last
+  }
+  const n = Number(val)
+  return isNaN(n) ? 0 : n
+}
+
 function formatNumberWithCommas(n) {
   const s = String(Math.max(0, Math.round(Number(n) || 0)))
   let out = ''
@@ -39,24 +80,24 @@ function formatNumberWithCommas(n) {
 }
 
 function getOptionalTypes() {
-  const et = hmUI.edit_type
-  return [
-    { type: et.BATTERY, preview: 'preview/battery.png' },
-    { type: et.STEP, preview: 'preview/step.png' },
-    { type: et.HEART, preview: 'preview/heart.png' },
-    { type: et.SPO2, preview: 'preview/spo2.png' },
-    { type: et.CAL, preview: 'preview/cal.png' },
-    { type: et.DISTANCE, preview: 'preview/dist.png' },
-    { type: et.STRESS, preview: 'preview/stress.png' },
-    { type: et.PAI_DAILY, preview: 'preview/pai.png' },
-    { type: et.STAND, preview: 'preview/stand.png' }
+  const candidates = [
+    { type: edit_type.BATTERY, preview: 'preview/battery.png' },
+    { type: edit_type.STEP, preview: 'preview/step.png' },
+    { type: edit_type.HEART, preview: 'preview/heart.png' },
+    { type: edit_type.SPO2, preview: 'preview/spo2.png' },
+    { type: edit_type.CAL, preview: 'preview/cal.png' },
+    { type: edit_type.DISTANCE, preview: 'preview/dist.png' },
+    { type: edit_type.STRESS, preview: 'preview/stress.png' },
+    { type: edit_type.PAI_DAILY !== undefined ? edit_type.PAI_DAILY : edit_type.PAI, preview: 'preview/pai.png' },
+    { type: edit_type.STAND, preview: 'preview/stand.png' }
   ]
+  return candidates.filter((c) => c.type !== undefined && c.type !== null)
 }
 
 WatchFace({
   onInit() {
     this.sensors = {}
-    this.listeners = []
+    this.cleanups = []
     this.editGroups = []
     this.slotWidgets = []
     this.phoenixAnim = null
@@ -65,249 +106,283 @@ WatchFace({
   },
 
   initSensors() {
-    const createSafe = (id) => {
+    const makeSafe = (Ctor) => {
       try {
-        return hmSensor.createSensor(id)
+        return typeof Ctor === 'function' ? new Ctor() : null
       } catch (e) {
         return null
       }
     }
 
-    this.sensors.time = createSafe(hmSensor.id.TIME)
-    this.sensors.battery = createSafe(hmSensor.id.BATTERY)
-    this.sensors.step = createSafe(hmSensor.id.STEP)
-    this.sensors.heart = createSafe(hmSensor.id.HEART)
-    this.sensors.spo2 = createSafe(hmSensor.id.SPO2)
-    this.sensors.calorie = createSafe(hmSensor.id.CALORIE)
-    this.sensors.distance = createSafe(hmSensor.id.DISTANCE)
-    this.sensors.stress = createSafe(hmSensor.id.STRESS)
-    this.sensors.pai = createSafe(hmSensor.id.PAI)
-    this.sensors.stand = createSafe(hmSensor.id.STAND)
+    this.sensors.time = makeSafe(Time)
+    this.sensors.battery = makeSafe(Battery)
+    this.sensors.step = makeSafe(Step)
+    this.sensors.heart = makeSafe(HeartRate)
+    this.sensors.spo2 = makeSafe(BloodOxygen)
+    this.sensors.calorie = makeSafe(Calorie)
+    this.sensors.distance = makeSafe(Distance)
+    this.sensors.stress = makeSafe(Stress)
+    this.sensors.pai = makeSafe(Pai)
+    this.sensors.stand = makeSafe(Stand)
   },
 
-  readMetric(editType) {
-    const et = hmUI.edit_type
+  readMetric(selectedType) {
     const s = this.sensors
+    const paiType = edit_type.PAI_DAILY !== undefined ? edit_type.PAI_DAILY : edit_type.PAI
 
-    switch (editType) {
-      case et.BATTERY: {
-        const val = s.battery ? Number(s.battery.current || 0) : 0
-        return {
-          icon: 'icons/battery.png',
-          shortText: `${val}%`,
-          fullText: `電量 ${val}%`,
-          ratio: Math.max(0, Math.min(1, val / 100)),
-          arcColor: 0xff9628
+    try {
+      switch (selectedType) {
+        case edit_type.BATTERY: {
+          const val = s.battery ? extractNumeric(s.battery.getCurrent()) : 0
+          return {
+            icon: 'icons/battery.png',
+            shortText: `${val}%`,
+            fullText: `電量 ${val}%`,
+            ratio: Math.max(0, Math.min(1, val / 100)),
+            arcColor: 0xff9628
+          }
+        }
+        case edit_type.STEP: {
+          const cur = s.step ? extractNumeric(s.step.getCurrent()) : 0
+          const target = s.step && typeof s.step.getTarget === 'function'
+            ? (extractNumeric(s.step.getTarget()) || 10000)
+            : 10000
+          return {
+            icon: 'icons/step.png',
+            shortText: formatNumberWithCommas(cur),
+            fullText: `步數 ${formatNumberWithCommas(cur)}`,
+            ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
+            arcColor: 0xff7d1e
+          }
+        }
+        case edit_type.HEART: {
+          let cur = 0
+          if (s.heart) {
+            cur = typeof s.heart.getCurrent === 'function' ? extractNumeric(s.heart.getCurrent()) : 0
+            if (cur <= 0 && typeof s.heart.getLast === 'function') {
+              cur = extractNumeric(s.heart.getLast())
+            }
+          }
+          const txt = cur > 0 ? `${cur} BPM` : '-- BPM'
+          return {
+            icon: 'icons/heart.png',
+            shortText: txt,
+            fullText: `心率 ${txt}`,
+            ratio: cur > 0 ? Math.max(0.08, Math.min(1, (cur - 40) / 140)) : 0,
+            arcColor: 0xff5a23
+          }
+        }
+        case edit_type.SPO2: {
+          const cur = s.spo2 && typeof s.spo2.getCurrent === 'function'
+            ? extractNumeric(s.spo2.getCurrent())
+            : 0
+          const txt = cur > 0 ? `${cur}%` : '--%'
+          return {
+            icon: 'icons/spo2.png',
+            shortText: `SpO2 ${txt}`,
+            fullText: `SpO2 ${txt}`,
+            ratio: cur > 0 ? Math.max(0, Math.min(1, cur / 100)) : 0,
+            arcColor: 0xff4d36
+          }
+        }
+        case edit_type.CAL: {
+          const cur = s.calorie ? extractNumeric(s.calorie.getCurrent()) : 0
+          const target = s.calorie && typeof s.calorie.getTarget === 'function'
+            ? (extractNumeric(s.calorie.getTarget()) || 500)
+            : 500
+          return {
+            icon: 'icons/cal.png',
+            shortText: `${cur} kcal`,
+            fullText: `消耗 ${cur} kcal`,
+            ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
+            arcColor: 0xff8418
+          }
+        }
+        case edit_type.DISTANCE: {
+          const meters = s.distance ? extractNumeric(s.distance.getCurrent()) : 0
+          const km = (meters / 1000).toFixed(2)
+          return {
+            icon: 'icons/dist.png',
+            shortText: `${km} km`,
+            fullText: `距離 ${km} km`,
+            ratio: Math.max(0, Math.min(1, meters / 8000)),
+            arcColor: 0xffaa33
+          }
+        }
+        case edit_type.STRESS: {
+          const cur = s.stress ? extractNumeric(s.stress.getCurrent()) : 0
+          const txt = cur > 0 ? `${cur}` : '--'
+          return {
+            icon: 'icons/stress.png',
+            shortText: `壓力 ${txt}`,
+            fullText: `壓力 ${txt}`,
+            ratio: Math.max(0, Math.min(1, cur / 100)),
+            arcColor: 0xffa030
+          }
+        }
+        case paiType:
+        case edit_type.PAI: {
+          let cur = 0
+          if (s.pai) {
+            cur = typeof s.pai.getDaily === 'function' ? extractNumeric(s.pai.getDaily()) : 0
+            if (cur <= 0 && typeof s.pai.getTotal === 'function') {
+              cur = extractNumeric(s.pai.getTotal())
+            }
+          }
+          return {
+            icon: 'icons/pai.png',
+            shortText: `PAI ${cur}`,
+            fullText: `PAI ${cur}`,
+            ratio: Math.max(0, Math.min(1, cur / 100)),
+            arcColor: 0xffc040
+          }
+        }
+        case edit_type.STAND: {
+          const cur = s.stand ? extractNumeric(s.stand.getCurrent()) : 0
+          const target = s.stand && typeof s.stand.getTarget === 'function'
+            ? (extractNumeric(s.stand.getTarget()) || 12)
+            : 12
+          return {
+            icon: 'icons/stand.png',
+            shortText: `${cur}/${target}h`,
+            fullText: `站立 ${cur}/${target}h`,
+            ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
+            arcColor: 0xff9a3c
+          }
+        }
+        default: {
+          const val = s.battery ? extractNumeric(s.battery.getCurrent()) : 0
+          return {
+            icon: 'icons/battery.png',
+            shortText: `${val}%`,
+            fullText: `電量 ${val}%`,
+            ratio: Math.max(0, Math.min(1, val / 100)),
+            arcColor: 0xff9628
+          }
         }
       }
-      case et.STEP: {
-        const cur = s.step ? Number(s.step.current || 0) : 0
-        const target = s.step && s.step.target ? Number(s.step.target) : 10000
-        return {
-          icon: 'icons/step.png',
-          shortText: formatNumberWithCommas(cur),
-          fullText: `步數 ${formatNumberWithCommas(cur)}`,
-          ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
-          arcColor: 0xff7d1e
-        }
-      }
-      case et.HEART: {
-        const cur = s.heart ? Number(s.heart.last || s.heart.current || 0) : 0
-        const txt = cur > 0 ? `${cur} BPM` : '-- BPM'
-        return {
-          icon: 'icons/heart.png',
-          shortText: txt,
-          fullText: `心率 ${txt}`,
-          ratio: cur > 0 ? Math.max(0.08, Math.min(1, (cur - 40) / 140)) : 0,
-          arcColor: 0xff5a23
-        }
-      }
-      case et.SPO2: {
-        const cur = s.spo2 ? Number(s.spo2.current || 0) : 0
-        const txt = cur > 0 ? `${cur}%` : '--%'
-        return {
-          icon: 'icons/spo2.png',
-          shortText: `SpO2 ${txt}`,
-          fullText: `SpO2 ${txt}`,
-          ratio: cur > 0 ? Math.max(0, Math.min(1, cur / 100)) : 0,
-          arcColor: 0xff4d36
-        }
-      }
-      case et.CAL: {
-        const cur = s.calorie ? Number(s.calorie.current || 0) : 0
-        const target = s.calorie && s.calorie.target ? Number(s.calorie.target) : 500
-        return {
-          icon: 'icons/cal.png',
-          shortText: `${cur} kcal`,
-          fullText: `消耗 ${cur} kcal`,
-          ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
-          arcColor: 0xff8418
-        }
-      }
-      case et.DISTANCE: {
-        const meters = s.distance ? Number(s.distance.current || 0) : 0
-        const km = (meters / 1000).toFixed(2)
-        return {
-          icon: 'icons/dist.png',
-          shortText: `${km} km`,
-          fullText: `距離 ${km} km`,
-          ratio: Math.max(0, Math.min(1, meters / 8000)),
-          arcColor: 0xffaa33
-        }
-      }
-      case et.STRESS: {
-        const cur = s.stress ? Number(s.stress.current || 0) : 0
-        const txt = cur > 0 ? `${cur}` : '--'
-        return {
-          icon: 'icons/stress.png',
-          shortText: `壓力 ${txt}`,
-          fullText: `壓力 ${txt}`,
-          ratio: Math.max(0, Math.min(1, cur / 100)),
-          arcColor: 0xffa030
-        }
-      }
-      case et.PAI_DAILY:
-      case et.PAI: {
-        const cur = s.pai ? Number(s.pai.dailypai || s.pai.totalpai || 0) : 0
-        return {
-          icon: 'icons/pai.png',
-          shortText: `PAI ${cur}`,
-          fullText: `PAI ${cur}`,
-          ratio: Math.max(0, Math.min(1, cur / 100)),
-          arcColor: 0xffc040
-        }
-      }
-      case et.STAND: {
-        const cur = s.stand ? Number(s.stand.current || 0) : 0
-        const target = s.stand && s.stand.target ? Number(s.stand.target) : 12
-        return {
-          icon: 'icons/stand.png',
-          shortText: `${cur}/${target}h`,
-          fullText: `站立 ${cur}/${target}h`,
-          ratio: Math.max(0, Math.min(1, cur / Math.max(1, target))),
-          arcColor: 0xff9a3c
-        }
-      }
-      default: {
-        const val = s.battery ? Number(s.battery.current || 0) : 0
-        return {
-          icon: 'icons/battery.png',
-          shortText: `${val}%`,
-          fullText: `電量 ${val}%`,
-          ratio: Math.max(0, Math.min(1, val / 100)),
-          arcColor: 0xff9628
-        }
+    } catch (e) {
+      return {
+        icon: 'icons/battery.png',
+        shortText: '--',
+        fullText: '--',
+        ratio: 0,
+        arcColor: 0xff9628
       }
     }
   },
 
   updateDate() {
-    const t = this.sensors.time
-    if (!t) return
-    const month = t.month || 1
-    const day = t.day || 1
-    const weekIdx = Math.max(0, Math.min(6, (t.week || 1) - 1))
-    const label = `${month}月${day}日 週${WEEK_TC[weekIdx]}`
+    try {
+      const t = this.sensors.time
+      if (!t) return
+      const month = typeof t.getMonth === 'function' ? t.getMonth() : 1
+      const day = typeof t.getDate === 'function' ? t.getDate() : 1
+      const w = typeof t.getDay === 'function' ? t.getDay() : 1
+      const weekIdx = Math.max(0, Math.min(6, w - 1))
+      const label = `${month}月${day}日 週${WEEK_TC[weekIdx]}`
 
-    if (this.dateTextNormal) {
-      this.dateTextNormal.setProperty(hmUI.prop.TEXT, label)
-    }
-    if (this.dateTextAod) {
-      this.dateTextAod.setProperty(hmUI.prop.TEXT, label)
-    }
+      if (this.dateTextNormal) {
+        this.dateTextNormal.setProperty(prop.TEXT, label)
+      }
+      if (this.dateTextAod) {
+        this.dateTextAod.setProperty(prop.TEXT, label)
+      }
+    } catch (e) {}
   },
 
   updateAllSlots() {
     for (let i = 0; i < this.slotWidgets.length; i++) {
-      const slot = this.slotWidgets[i]
-      const currentType = slot.editGroup.getProperty(hmUI.prop.CURRENT_TYPE) || slot.defaultType
-      const data = this.readMetric(currentType)
+      try {
+        const slot = this.slotWidgets[i]
+        const currentType = slot.editGroup.getProperty(prop.CURRENT_TYPE) || slot.defaultType
+        const data = this.readMetric(currentType)
 
-      slot.iconWidget.setProperty(hmUI.prop.MORE, {
-        x: slot.iconX,
-        y: slot.iconY,
-        w: 26,
-        h: 26,
-        src: data.icon
-      })
-
-      slot.textWidget.setProperty(hmUI.prop.TEXT, slot.useFullText ? data.fullText : data.shortText)
-
-      if (slot.arcWidget && slot.arcCfg) {
-        const level = Math.max(0, Math.min(100, Math.round(data.ratio * 100)))
-        slot.arcWidget.setProperty(hmUI.prop.MORE, {
-          center_x: 240,
-          center_y: 240,
-          radius: 204,
-          start_angle: slot.arcCfg.start,
-          end_angle: slot.arcCfg.end,
-          line_width: 8,
-          corner_flag: 0,
-          color: data.arcColor,
-          level: level
+        slot.iconWidget.setProperty(prop.MORE, {
+          x: slot.iconX,
+          y: slot.iconY,
+          w: 26,
+          h: 26,
+          src: data.icon
         })
-      }
+
+        slot.textWidget.setProperty(prop.TEXT, slot.useFullText ? data.fullText : data.shortText)
+
+        if (slot.arcWidget && slot.arcCfg) {
+          const level = Math.max(0, Math.min(100, Math.round(data.ratio * 100)))
+          slot.arcWidget.setProperty(prop.MORE, {
+            center_x: 240,
+            center_y: 240,
+            radius: 204,
+            start_angle: slot.arcCfg.start,
+            end_angle: slot.arcCfg.end,
+            line_width: 8,
+            corner_flag: 0,
+            color: data.arcColor,
+            level: level
+          })
+        }
+      } catch (e) {}
     }
   },
 
   buildEditableSlots() {
     const optionalTypes = getOptionalTypes()
-    const et = hmUI.edit_type
 
     const slotDefs = [
       // Slot 1: Top-Right (Default: Battery + top-right arc)
       {
         edit_id: 101,
-        defaultType: et.BATTERY,
+        defaultType: edit_type.BATTERY,
         box: { x: 294, y: 58, w: 124, h: 62 },
         selImg: 'editor/slot_top_sel.png',
         unselImg: 'editor/slot_top_unsel.png',
         tipsOffset: { x: -16, y: 66 },
         iconX: 314,
         iconY: 76,
-        textCfg: { x: 342, y: 74, w: 72, h: 28, size: 17, align: hmUI.align.LEFT, color: 0xffdc9b },
+        textCfg: { x: 342, y: 74, w: 72, h: 28, size: 17, alignH: align.LEFT, color: 0xffdc9b },
         useFullText: false,
         arcCfg: { start: 14, end: 62 }
       },
       // Slot 2: Bottom-Left (Default: Steps + bottom-left arc)
       {
         edit_id: 102,
-        defaultType: et.STEP,
+        defaultType: edit_type.STEP,
         box: { x: 62, y: 278, w: 118, h: 76 },
         selImg: 'editor/slot_side_sel.png',
         unselImg: 'editor/slot_side_unsel.png',
         tipsOffset: { x: -10, y: -38 },
         iconX: 108,
         iconY: 284,
-        textCfg: { x: 64, y: 314, w: 114, h: 30, size: 20, align: hmUI.align.CENTER_H, color: 0xffdca5 },
+        textCfg: { x: 64, y: 314, w: 114, h: 30, size: 20, alignH: align.CENTER_H, color: 0xffdca5 },
         useFullText: false,
         arcCfg: { start: 252, end: 208 }
       },
       // Slot 3: Bottom-Right (Default: Heart Rate + bottom-right arc)
       {
         edit_id: 103,
-        defaultType: et.HEART,
+        defaultType: edit_type.HEART,
         box: { x: 300, y: 278, w: 118, h: 76 },
         selImg: 'editor/slot_side_sel.png',
         unselImg: 'editor/slot_side_unsel.png',
         tipsOffset: { x: -28, y: -38 },
         iconX: 346,
         iconY: 284,
-        textCfg: { x: 302, y: 314, w: 114, h: 30, size: 20, align: hmUI.align.CENTER_H, color: 0xffcd9b },
+        textCfg: { x: 302, y: 314, w: 114, h: 30, size: 20, alignH: align.CENTER_H, color: 0xffcd9b },
         useFullText: false,
         arcCfg: { start: 108, end: 152 }
       },
       // Slot 4: Bottom-Center (Default: SpO2)
       {
         edit_id: 104,
-        defaultType: et.SPO2,
+        defaultType: edit_type.SPO2,
         box: { x: 157, y: 375, w: 166, h: 44 },
         selImg: 'editor/slot_bot_sel.png',
         unselImg: 'editor/slot_bot_unsel.png',
         tipsOffset: { x: 5, y: -38 },
         iconX: 162,
         iconY: 384,
-        textCfg: { x: 190, y: 381, w: 132, h: 32, size: 20, align: hmUI.align.LEFT, color: 0xffc391 },
+        textCfg: { x: 190, y: 381, w: 132, h: 32, size: 20, alignH: align.LEFT, color: 0xffc391 },
         useFullText: true,
         arcCfg: null
       }
@@ -316,9 +391,7 @@ WatchFace({
     for (let i = 0; i < slotDefs.length; i++) {
       const def = slotDefs[i]
 
-      // IMPORTANT: Never set show_level: ONLY_EDIT on WATCHFACE_EDIT_GROUP
-      // so firmware preserves CURRENT_TYPE in normal mode.
-      const editGroup = hmUI.createWidget(hmUI.widget.WATCHFACE_EDIT_GROUP, {
+      const editGroup = createWidget(widget.WATCHFACE_EDIT_GROUP, {
         edit_id: def.edit_id,
         x: def.box.x,
         y: def.box.y,
@@ -338,7 +411,7 @@ WatchFace({
 
       let arcWidget = null
       if (def.arcCfg) {
-        arcWidget = hmUI.createWidget(hmUI.widget.ARC_PROGRESS, {
+        arcWidget = createWidget(widget.ARC_PROGRESS, {
           center_x: 240,
           center_y: 240,
           radius: 204,
@@ -348,31 +421,31 @@ WatchFace({
           corner_flag: 0,
           color: 0xff9628,
           level: 0,
-          show_level: hmUI.show_level.ONLY_NORMAL
+          show_level: LVL_NORMAL
         })
       }
 
-      const iconWidget = hmUI.createWidget(hmUI.widget.IMG, {
+      const iconWidget = createWidget(widget.IMG, {
         x: def.iconX,
         y: def.iconY,
         w: 26,
         h: 26,
         src: 'icons/battery.png',
-        show_level: hmUI.show_level.ONLY_NORMAL
+        show_level: LVL_NORMAL
       })
 
-      const textWidget = hmUI.createWidget(hmUI.widget.TEXT, {
+      const textWidget = createWidget(widget.TEXT, {
         x: def.textCfg.x,
         y: def.textCfg.y,
         w: def.textCfg.w,
         h: def.textCfg.h,
         color: def.textCfg.color,
         text_size: def.textCfg.size,
-        align_h: def.textCfg.align,
-        align_v: hmUI.align.CENTER_V,
-        text_style: hmUI.text_style.NONE,
+        align_h: def.textCfg.alignH,
+        align_v: align.CENTER_V,
+        text_style: text_style.NONE,
         text: '--',
-        show_level: hmUI.show_level.ONLY_NORMAL
+        show_level: LVL_NORMAL
       })
 
       this.editGroups.push(editGroup)
@@ -389,89 +462,78 @@ WatchFace({
       })
     }
 
-    // Edit-mode overlay masks (ONLY_EDIT)
-    hmUI.createWidget(hmUI.widget.WATCHFACE_EDIT_MASK, {
+    createWidget(widget.WATCHFACE_EDIT_MASK, {
       x: 0,
       y: 0,
       w: 480,
       h: 480,
       src: 'editor/mask100.png',
-      show_level: hmUI.show_level.ONLY_EDIT
+      show_level: LVL_EDIT
     })
 
-    hmUI.createWidget(hmUI.widget.WATCHFACE_EDIT_FG_MASK, {
+    createWidget(widget.WATCHFACE_EDIT_FG_MASK, {
       x: 0,
       y: 0,
       w: 480,
       h: 480,
       src: 'editor/mask70.png',
-      show_level: hmUI.show_level.ONLY_EDIT
+      show_level: LVL_EDIT
     })
   },
 
   registerListeners() {
-    const bindChange = (sensorObj, eventName, handler) => {
-      if (!sensorObj || typeof sensorObj.addEventListener !== 'function') return
+    const bind = (sensorObj, onMethod, offMethod, handler) => {
+      if (!sensorObj || typeof sensorObj[onMethod] !== 'function') return
       try {
-        sensorObj.addEventListener(eventName, handler)
-        this.listeners.push({ sensorObj, eventName, handler })
+        sensorObj[onMethod](handler)
+        if (typeof sensorObj[offMethod] === 'function') {
+          this.cleanups.push(() => {
+            try {
+              sensorObj[offMethod](handler)
+            } catch (e) {}
+          })
+        }
       } catch (e) {}
     }
 
     const refreshSlots = () => this.updateAllSlots()
-    const refreshDate = () => this.updateDate()
+    const refreshAll = () => {
+      this.updateDate()
+      this.updateAllSlots()
+    }
 
-    if (this.sensors.time) {
-      bindChange(this.sensors.time, this.sensors.time.event.MINUTEEND, () => {
-        refreshDate()
-        refreshSlots()
-      })
-      bindChange(this.sensors.time, this.sensors.time.event.DAYCHANGE, refreshDate)
-    }
-    if (this.sensors.battery) {
-      bindChange(this.sensors.battery, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.step) {
-      bindChange(this.sensors.step, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.heart) {
-      bindChange(this.sensors.heart, hmSensor.event.LAST, refreshSlots)
-      bindChange(this.sensors.heart, hmSensor.event.CURRENT, refreshSlots)
-    }
-    if (this.sensors.spo2) {
-      bindChange(this.sensors.spo2, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.calorie) {
-      bindChange(this.sensors.calorie, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.distance) {
-      bindChange(this.sensors.distance, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.stress) {
-      bindChange(this.sensors.stress, hmSensor.event.CHANGE, refreshSlots)
-    }
-    if (this.sensors.stand) {
-      bindChange(this.sensors.stand, hmSensor.event.CHANGE, refreshSlots)
-    }
+    bind(this.sensors.time, 'onPerMinute', 'offPerMinute', refreshAll)
+    bind(this.sensors.time, 'onPerDay', 'offPerDay', () => this.updateDate())
+    bind(this.sensors.battery, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.step, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.heart, 'onCurrentChange', 'offCurrentChange', refreshSlots)
+    bind(this.sensors.heart, 'onLastChange', 'offLastChange', refreshSlots)
+    bind(this.sensors.spo2, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.calorie, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.distance, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.stress, 'onChange', 'offChange', refreshSlots)
+    bind(this.sensors.stand, 'onChange', 'offChange', refreshSlots)
   },
 
   build() {
     this.initSensors()
 
     // 1. Pre-rendered Static Background (NORMAL only; AOD stays pure #000000)
-    hmUI.createWidget(hmUI.widget.IMG, {
+    createWidget(widget.IMG, {
       x: 0,
       y: 0,
       w: 480,
       h: 480,
       src: 'bg.png',
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
     // 2. Dynamic Animated Fire Rescue Phoenix Centerpiece (12-frame seamless loop)
-    this.phoenixAnim = hmUI.createWidget(hmUI.widget.IMG_ANIM, {
+    this.phoenixAnim = createWidget(widget.IMG_ANIM, {
       x: 90,
       y: 178,
+      w: 300,
+      h: 216,
       anim_path: 'anim',
       anim_prefix: 'phoenix',
       anim_ext: 'png',
@@ -479,54 +541,53 @@ WatchFace({
       anim_size: 12,
       repeat_count: 0,
       anim_repeat: true,
-      anim_status: hmUI.anim_status.START,
+      anim_status: ANIM_START,
       display_on_restart: true,
       default_frame_index: 0,
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
-    // Top-center subtle battery indicator badge (matching reference)
-    hmUI.createWidget(hmUI.widget.IMG, {
+    // Top-center subtle battery badge
+    createWidget(widget.IMG, {
       x: 226,
       y: 40,
       w: 28,
       h: 14,
       src: 'icons/bat_top.png',
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
     // 3. Traditional Chinese Date & Weekday (e.g. 12月27日 週日)
-    this.dateTextNormal = hmUI.createWidget(hmUI.widget.TEXT, {
+    this.dateTextNormal = createWidget(widget.TEXT, {
       x: 110,
       y: 66,
       w: 260,
       h: 32,
       color: 0xffd696,
       text_size: 22,
-      align_h: hmUI.align.CENTER_H,
-      align_v: hmUI.align.CENTER_V,
-      text_style: hmUI.text_style.NONE,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.NONE,
       text: '',
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
-    // AOD Date & Weekday (low-OPR warm amber)
-    this.dateTextAod = hmUI.createWidget(hmUI.widget.TEXT, {
+    this.dateTextAod = createWidget(widget.TEXT, {
       x: 110,
       y: 66,
       w: 260,
       h: 32,
       color: 0xc88038,
       text_size: 22,
-      align_h: hmUI.align.CENTER_H,
-      align_v: hmUI.align.CENTER_V,
-      text_style: hmUI.text_style.NONE,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.NONE,
       text: '',
-      show_level: hmUI.show_level.ONLY_AOD
+      show_level: LVL_AOD
     })
 
     // 4. Large Bold Digital Time (HH:MM) — Normal Mode
-    hmUI.createWidget(hmUI.widget.IMG_TIME, {
+    createWidget(widget.IMG_TIME, {
       hour_zero: 1,
       hour_startX: 112,
       hour_startY: 102,
@@ -539,30 +600,30 @@ WatchFace({
       minute_follow: 1,
       minute_array: BIG_DIGITS,
       minute_space: 0,
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
     // Digital Seconds Colon + :SS — Normal Mode
-    hmUI.createWidget(hmUI.widget.IMG, {
+    createWidget(widget.IMG, {
       x: 308,
       y: 132,
       w: 12,
       h: 38,
       src: 'digits/sec_colon.png',
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
-    hmUI.createWidget(hmUI.widget.IMG_TIME, {
+    createWidget(widget.IMG_TIME, {
       second_zero: 1,
       second_startX: 320,
       second_startY: 132,
       second_array: SEC_DIGITS,
       second_space: 0,
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
-    // AOD Digital Time (HH:MM only, no seconds, outlined amber <= 10% OPR)
-    hmUI.createWidget(hmUI.widget.IMG_TIME, {
+    // AOD Digital Time (HH:MM only, no seconds, low-OPR outlined amber)
+    createWidget(widget.IMG_TIME, {
       hour_zero: 1,
       hour_startX: 143,
       hour_startY: 184,
@@ -575,21 +636,21 @@ WatchFace({
       minute_follow: 1,
       minute_array: AOD_DIGITS,
       minute_space: 0,
-      show_level: hmUI.show_level.ONLY_AOD
+      show_level: LVL_AOD
     })
 
     // 5. Outer-Ring Sweep Seconds Comet (15 Hz smooth sweep, NORMAL only)
-    hmUI.createWidget(hmUI.widget.TIME_POINTER, {
+    createWidget(widget.TIME_POINTER, {
       second_path: 'hands/sweep_sec.png',
       second_centerX: 240,
       second_centerY: 240,
       second_posX: 110,
       second_posY: 240,
       fresh_frequency: 15,
-      show_level: hmUI.show_level.ONLY_NORMAL
+      show_level: LVL_NORMAL
     })
 
-    // 6. Four Editable Data Zones (Battery, Steps, Heart Rate, SpO2 + 5 more metrics)
+    // 6. Four Editable Data Zones
     this.buildEditableSlots()
 
     // Initial render
@@ -598,20 +659,20 @@ WatchFace({
     this.registerListeners()
 
     // 7. Lifecycle Delegate — refresh edits & manage animation power state
-    hmUI.createWidget(hmUI.widget.WIDGET_DELEGATE, {
+    createWidget(widget.WIDGET_DELEGATE, {
       resume_call: () => {
         this.updateDate()
         this.updateAllSlots()
         if (this.phoenixAnim) {
           try {
-            this.phoenixAnim.setProperty(hmUI.prop.ANIM_STATUS, hmUI.anim_status.START)
+            this.phoenixAnim.setProperty(prop.ANIM_STATUS, ANIM_START)
           } catch (e) {}
         }
       },
       pause_call: () => {
         if (this.phoenixAnim) {
           try {
-            this.phoenixAnim.setProperty(hmUI.prop.ANIM_STATUS, hmUI.anim_status.PAUSE)
+            this.phoenixAnim.setProperty(prop.ANIM_STATUS, ANIM_PAUSE)
           } catch (e) {}
         }
       }
@@ -619,14 +680,9 @@ WatchFace({
   },
 
   onDestroy() {
-    for (let i = 0; i < this.listeners.length; i++) {
-      const item = this.listeners[i]
-      try {
-        if (item.sensorObj && typeof item.sensorObj.removeEventListener === 'function') {
-          item.sensorObj.removeEventListener(item.eventName, item.handler)
-        }
-      } catch (e) {}
+    for (let i = 0; i < this.cleanups.length; i++) {
+      this.cleanups[i]()
     }
-    this.listeners = []
+    this.cleanups = []
   }
 })
