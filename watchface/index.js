@@ -16,6 +16,7 @@ import {
   text_style,
   show_level,
   edit_type,
+  data_type,
   anim_status,
   event
 } from '@zos/ui'
@@ -30,7 +31,8 @@ import {
   Distance,
   Stress,
   Pai,
-  Stand
+  Stand,
+  Weather
 } from '@zos/sensor'
 
 const LVL_NORMAL = show_level.ONLY_NORMAL
@@ -86,6 +88,7 @@ function getOptionalTypes() {
     { type: edit_type.STEP, preview: 'preview/step.png' },
     { type: edit_type.HEART, preview: 'preview/heart.png' },
     { type: edit_type.SPO2, preview: 'preview/spo2.png' },
+    { type: edit_type.WEATHER, preview: 'preview/weather.png' },
     { type: edit_type.CAL, preview: 'preview/cal.png' },
     { type: edit_type.DISTANCE, preview: 'preview/dist.png' },
     { type: edit_type.STRESS, preview: 'preview/stress.png' },
@@ -120,6 +123,7 @@ WatchFace({
     this.sensors.step = makeSafe(Step)
     this.sensors.heart = makeSafe(HeartRate)
     this.sensors.spo2 = makeSafe(BloodOxygen)
+    this.sensors.weather = makeSafe(Weather)
     this.sensors.calorie = makeSafe(Calorie)
     this.sensors.distance = makeSafe(Distance)
     this.sensors.stress = makeSafe(Stress)
@@ -184,6 +188,31 @@ WatchFace({
             fullText: `SpO2 ${txt}`,
             ratio: cur > 0 ? Math.max(0, Math.min(1, cur / 100)) : 0,
             arcColor: 0xff4d36
+          }
+        }
+        case edit_type.WEATHER: {
+          let fallbackText = '--°C'
+          let ratio = 0.55
+          try {
+            if (s.weather) {
+              const wf = typeof s.weather.getForecast === 'function'
+                ? s.weather.getForecast()
+                : (typeof s.weather.getForecastWeather === 'function' ? s.weather.getForecastWeather() : null)
+              const today = wf && wf.forecastData && wf.forecastData.data && wf.forecastData.data[0]
+              if (today && typeof today.high === 'number' && typeof today.low === 'number') {
+                const avg = Math.round((today.high + today.low) / 2)
+                fallbackText = `${today.low}~${today.high}°`
+                ratio = Math.max(0.1, Math.min(1, avg / 40))
+              }
+            }
+          } catch (e) {}
+          return {
+            icon: 'icons/weather.png',
+            shortText: fallbackText,
+            fullText: `氣溫 ${fallbackText}`,
+            ratio: ratio,
+            arcColor: 0xffb43c,
+            isWeather: true
           }
         }
         case edit_type.CAL: {
@@ -307,7 +336,16 @@ WatchFace({
           src: data.icon
         })
 
-        slot.textWidget.setProperty(prop.TEXT, slot.useFullText ? data.fullText : data.shortText)
+        const useBoundWeather = Boolean(data.isWeather && slot.weatherTextWidget)
+        if (slot.weatherTextWidget) {
+          try {
+            slot.weatherTextWidget.setProperty(prop.VISIBLE, useBoundWeather)
+            slot.textWidget.setProperty(prop.VISIBLE, !useBoundWeather)
+          } catch (e) {}
+        }
+        if (!useBoundWeather) {
+          slot.textWidget.setProperty(prop.TEXT, slot.useFullText ? data.fullText : data.shortText)
+        }
 
         if (slot.arcWidget && slot.arcCfg) {
           const level = Math.max(0, Math.min(100, Math.round(data.ratio * 100)))
@@ -449,6 +487,29 @@ WatchFace({
         show_level: LVL_NORMAL
       })
 
+      let weatherTextWidget = null
+      try {
+        if (widget.TEXT_FONT !== undefined && data_type && data_type.WEATHER_CURRENT !== undefined) {
+          weatherTextWidget = createWidget(widget.TEXT_FONT, {
+            x: def.textCfg.x,
+            y: def.textCfg.y,
+            w: def.textCfg.w,
+            h: def.textCfg.h,
+            color: def.textCfg.color,
+            text_size: def.textCfg.size,
+            align_h: def.textCfg.alignH,
+            align_v: align.CENTER_V,
+            type: data_type.WEATHER_CURRENT,
+            unit_string: '°',
+            invalid_text: '--°',
+            show_level: LVL_NORMAL
+          })
+          weatherTextWidget.setProperty(prop.VISIBLE, false)
+        }
+      } catch (e) {
+        weatherTextWidget = null
+      }
+
       this.editGroups.push(editGroup)
       this.slotWidgets.push({
         editGroup,
@@ -459,6 +520,7 @@ WatchFace({
         iconX: def.iconX,
         iconY: def.iconY,
         textWidget,
+        weatherTextWidget,
         useFullText: def.useFullText
       })
     }

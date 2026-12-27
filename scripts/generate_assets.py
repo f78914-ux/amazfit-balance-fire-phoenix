@@ -455,11 +455,22 @@ def generate_icons():
         d.line([(11, 17), (11, 24)], fill=(255, 160, 60, 255), width=2)
         d.line([(15, 17), (15, 24)], fill=(255, 160, 60, 255), width=2)
 
+    # 10. Weather / Temperature (Sun + Cloud)
+    def draw_weather(d):
+        # Warm golden sun
+        d.ellipse([3, 3, 15, 15], fill=(255, 200, 70, 255))
+        # Soft amber-white cloud in front
+        d.ellipse([9, 10, 19, 20], fill=(255, 232, 195, 255))
+        d.ellipse([15, 12, 23, 20], fill=(255, 232, 195, 255))
+        d.ellipse([6, 13, 14, 20], fill=(255, 232, 195, 255))
+        d.rectangle([9, 15, 20, 20], fill=(255, 232, 195, 255))
+
     icons = {
         "battery": (draw_bat, (255, 180, 40)),
         "step": (draw_step, (255, 130, 30)),
         "heart": (draw_heart, (255, 65, 45)),
         "spo2": (draw_spo2, (255, 70, 50)),
+        "weather": (draw_weather, (255, 175, 50)),
         "cal": (draw_cal, (255, 110, 20)),
         "dist": (draw_dist, (255, 140, 40)),
         "stress": (draw_stress, (255, 145, 45)),
@@ -522,6 +533,7 @@ def generate_editor_assets():
         ("step", "步數"),
         ("heart", "心率"),
         ("spo2", "血氧"),
+        ("weather", "天氣"),
         ("cal", "卡路里"),
         ("dist", "距離"),
         ("stress", "壓力"),
