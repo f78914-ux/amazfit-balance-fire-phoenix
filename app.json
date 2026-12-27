@@ -1,0 +1,73 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1092726,
+    "appName": "Fire Rescue Phoenix",
+    "appType": "watchface",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "FireRescue",
+    "description": "Dynamic Fire Rescue Phoenix watchface for Amazfit Balance with sweep seconds, large digital time, Traditional Chinese date/weekday, and 4 customizable data zones."
+  },
+  "permissions": [
+    "data:user.hd.heart_rate",
+    "data:user.hd.spo2",
+    "data:user.hd.step",
+    "data:user.hd.calorie",
+    "data:user.hd.distance",
+    "data:user.hd.stress",
+    "data:user.hd.pai",
+    "data:user.hd.stand"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "3.7.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "targets": {
+    "balance": {
+      "module": {
+        "watchface": {
+          "path": "watchface/index",
+          "main": 1,
+          "editable": 1,
+          "lockscreen": 1,
+          "hightRefresh": 1
+        }
+      },
+      "platforms": [
+        {
+          "name": "Amazfit Balance",
+          "deviceSource": 8519936
+        },
+        {
+          "name": "Amazfit Balance Global",
+          "deviceSource": 8519937
+        },
+        {
+          "name": "Amazfit Balance Edition",
+          "deviceSource": 8519939
+        }
+      ],
+      "designWidth": 480,
+      "resources": "assets/balance"
+    }
+  },
+  "i18n": {
+    "zh-TW": {
+      "appName": "火焰鳳凰 Fire Rescue"
+    },
+    "zh-CN": {
+      "appName": "火焰凤凰 Fire Rescue"
+    },
+    "en-US": {
+      "appName": "Fire Rescue Phoenix"
+    }
+  },
+  "defaultLanguage": "zh-TW"
+}
